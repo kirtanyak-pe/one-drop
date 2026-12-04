@@ -24,8 +24,7 @@ final class HotKey {
             return noErr
         }, 1, &spec, me, &handler)
         let id = EventHotKeyID(signature: OSType(0x4F4E4450), id: 1) // "ONDP"
-        let status = RegisterEventHotKey(Self.keyCode, Self.modifiers, id, GetApplicationEventTarget(), 0, &ref)
-        DiagLog.write("hot key registered: \(status == noErr)")
+        _ = RegisterEventHotKey(Self.keyCode, Self.modifiers, id, GetApplicationEventTarget(), 0, &ref)
     }
 
     deinit {

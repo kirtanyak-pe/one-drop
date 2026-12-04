@@ -56,13 +56,6 @@ final class DragSourceView: NSView, NSDraggingSource {
             d.setDraggingFrame(frame, contents: store.picture(item))
             dragItems.append(d)
         }
-        let kinds = store.items(for: ids).map { item -> String in
-            let ext = item.fileURL?.pathExtension ?? ""
-            let attrs = item.fileURL.flatMap { try? FileManager.default.attributesOfItem(atPath: $0.path) }
-            let perms = (attrs?[.posixPermissions] as? Int).map { String($0, radix: 8) } ?? "-"
-            return "\(item.kind.rawValue)/\(ext)/owned:\(item.owned)/exists:\(store.exists(item))/perm:\(perms)"
-        }
-        DiagLog.write("drag out start: \(kinds.joined(separator: "; ")), writers \(dragItems.count)")
         guard !dragItems.isEmpty else { NSSound.beep(); return }
         let session = beginDraggingSession(with: dragItems, event: down, source: self)
         session.draggingFormation = .stack
@@ -75,8 +68,6 @@ final class DragSourceView: NSView, NSDraggingSource {
     }
 
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
-        let target = NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"
-        DiagLog.write("drag out end: operation \(operation.rawValue), front app \(target)")
         guard operation != [], Settings.removeAfterDragOut else { return }
         store?.remove(ids)
     }

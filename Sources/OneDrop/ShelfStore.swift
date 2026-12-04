@@ -73,11 +73,9 @@ final class ShelfStore: ObservableObject {
     /// Reads whatever the pasteboard carries into the shelf. Returns false when there was nothing usable.
     @discardableResult
     func ingest(_ pb: NSPasteboard) -> Bool {
-        DiagLog.write("drop types: \((pb.types ?? []).map(\.rawValue).joined(separator: ", "))")
         // 1. Real files and folders (Finder, Desktop, most apps).
         if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
            !urls.isEmpty {
-            DiagLog.write("branch: file urls x\(urls.count)")
             for url in urls.reversed() { addFile(url, owned: false) }
             return true
         }
@@ -90,7 +88,6 @@ final class ShelfStore: ObservableObject {
         if let receivers = pb.readObjects(forClasses: [NSFilePromiseReceiver.self]) as? [NSFilePromiseReceiver],
            !receivers.isEmpty, !Self.isOnlyLinkPromise(receivers) || webURL == nil {
             let dest = newOwnedFolder()
-            DiagLog.write("branch: promise x\(receivers.count), types \(receivers.flatMap(\.fileTypes))")
             // Browsers often send the picture itself too. Keep it now: the drag pasteboard is gone by the
             // time a slow or broken promise finishes, and it is the fallback when the promise fails.
             let fallback = receivers.count == 1 ? Self.imageData(pb) : nil
@@ -99,12 +96,10 @@ final class ShelfStore: ObservableObject {
                     // Older-style promises (Chrome and others) report the name before the file is fully
                     // written, so wait for a complete, readable file before it goes on the shelf.
                     let ready = error == nil ? Self.settle(url) : nil
-                    DiagLog.write("promise done: ext \(url.pathExtension), error \(error.map { "\($0)" } ?? "none"), ready \(ready != nil)")
                     DispatchQueue.main.async {
                         if let ready {
                             self.addFile(ready, owned: true)
                         } else if let fallback, let saved = self.saveImage(fallback, in: dest) {
-                            DiagLog.write("promise fallback: saved image data")
                             self.addFile(saved, owned: true)
                         } else {
                             NSSound.beep()
@@ -117,7 +112,6 @@ final class ShelfStore: ObservableObject {
 
         // 3. A link.
         if let url = webURL {
-            DiagLog.write("branch: link")
             let title = pb.string(forType: NSPasteboard.PasteboardType("public.url-name"))
             addLink(url.absoluteString, title: title == url.absoluteString ? nil : title)
             return true
@@ -125,7 +119,6 @@ final class ShelfStore: ObservableObject {
 
         // 4. Raw image data.
         if let data = Self.imageData(pb) {
-            DiagLog.write("branch: image data")
             let folder = newOwnedFolder()
             if let saved = saveImage(data, in: folder) { addFile(saved, owned: true); return true }
             try? FileManager.default.removeItem(at: folder)
