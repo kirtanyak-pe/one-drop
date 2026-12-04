@@ -30,6 +30,8 @@ final class DragSourceView: NSView, NSDraggingSource {
     private var downEvent: NSEvent?
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    /// A transparent view counts as window background, so without this a drag here moved the shelf.
+    override var mouseDownCanMoveWindow: Bool { false }
 
     override func mouseDown(with event: NSEvent) {
         downEvent = event

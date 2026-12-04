@@ -11,7 +11,7 @@ final class ShelfPanel: NSPanel {
         level = .statusBar
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         hidesOnDeactivate = false
-        isMovableByWindowBackground = true
+        isMovableByWindowBackground = false   // only the header moves it (WindowMover)
         backgroundColor = .clear
         isOpaque = false
         hasShadow = true
@@ -66,8 +66,6 @@ final class ShelfPanelController {
     private var shownForDrag = false
     private var droppedDuringDrag = false
 
-    private let originKey = "panelTopLeft"
-
     init(store: ShelfStore) {
         self.store = store
 
@@ -115,7 +113,8 @@ final class ShelfPanelController {
 
     var isVisible: Bool { panel.isVisible }
 
-    func toggle() { isVisible ? hide() : show() }
+    /// The shortcut: hides the shelf when it is on the screen you're using, otherwise brings it there.
+    func toggle() { isVisible && onMouseScreen ? hide() : show() }
 
     func show() {
         shownForDrag = false
@@ -136,7 +135,10 @@ final class ShelfPanelController {
     /// Another app started a drag.
     func dragBegan() {
         droppedDuringDrag = false
-        guard !isVisible else { return }
+        if isVisible {
+            if !onMouseScreen { present() }   // follow the drag to the screen it started on
+            return
+        }
         shownForDrag = true
         present()
     }
@@ -184,25 +186,55 @@ final class ShelfPanelController {
         placing = false
     }
 
-    /// Top-left where the user last left it, or the right edge of the screen the cursor is on.
-    private func origin(for size: NSSize) -> NSPoint {
-        if let saved = UserDefaults.standard.array(forKey: originKey) as? [Double], saved.count == 2 {
-            let topLeft = NSPoint(x: saved[0], y: saved[1])
-            let frame = NSRect(x: topLeft.x, y: topLeft.y - size.height, width: size.width, height: size.height)
-            if NSScreen.screens.contains(where: { $0.visibleFrame.intersects(frame.insetBy(dx: 40, dy: 40)) }) {
-                return frame.origin
-            }
-        }
+    /// The screen the pointer is on: where the user is working right now.
+    private static func mouseScreen() -> NSScreen? {
         let mouse = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
+        return NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
+    }
+
+    private var onMouseScreen: Bool {
+        guard let screen = Self.mouseScreen() else { return true }
+        return screen.frame.intersects(panel.frame) && panel.screen == screen
+    }
+
+    private static func key(for screen: NSScreen) -> String {
+        let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.intValue ?? 0
+        return "panelSpot.\(id)"
+    }
+
+    /// Always on the screen the pointer is on. Each screen remembers where the user last left the shelf
+    /// (as a distance from its top-right corner); a screen with no memory gets the right edge.
+    private func origin(for size: NSSize) -> NSPoint {
+        let mouse = NSEvent.mouseLocation
+        let screen = Self.mouseScreen()
         let vf = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let x = vf.maxX - size.width - T.screenInset
-        let y = min(max(mouse.y - size.height / 2, vf.minY + T.screenInset), vf.maxY - size.height - T.screenInset)
-        return NSPoint(x: x, y: y)
+        var x = vf.maxX - size.width - T.screenInset
+        var top = mouse.y + size.height / 2
+        if let screen, let spot = UserDefaults.standard.array(forKey: Self.key(for: screen)) as? [Double], spot.count == 2 {
+            x = vf.maxX - CGFloat(spot[0])
+            top = vf.maxY - CGFloat(spot[1])
+        }
+        x = min(max(x, vf.minX + T.screenInset), vf.maxX - size.width - T.screenInset)
+        top = min(max(top, vf.minY + size.height + T.screenInset), vf.maxY - T.screenInset)
+        return NSPoint(x: x, y: top - size.height)
     }
 
     private func rememberPosition() {
-        guard !placing, panel.isVisible else { return }
-        UserDefaults.standard.set([Double(panel.frame.minX), Double(panel.frame.maxY)], forKey: originKey)
+        guard !placing, panel.isVisible, let screen = panel.screen else { return }
+        let vf = screen.visibleFrame
+        UserDefaults.standard.set([Double(vf.maxX - panel.frame.minX), Double(vf.maxY - panel.frame.maxY)],
+                                  forKey: Self.key(for: screen))
+    }
+}
+
+/// Drag here to move the shelf (the header and the empty box). Rows never move it: they drag their item.
+struct WindowMover: NSViewRepresentable {
+    func makeNSView(context: Context) -> MoverView { MoverView() }
+    func updateNSView(_ v: MoverView, context: Context) {}
+
+    final class MoverView: NSView {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
     }
 }

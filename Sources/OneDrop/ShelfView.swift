@@ -12,6 +12,7 @@ extension EnvironmentValues {
 
 struct ShelfView: View {
     @ObservedObject var store: ShelfStore
+    @Environment(\.isRendering) private var isRendering
     var onHide: () -> Void
 
     var body: some View {
@@ -57,6 +58,7 @@ struct ShelfView: View {
         .padding(.leading, T.edge)
         .padding(.trailing, T.s)
         .frame(height: T.headerHeight)
+        .background { if !isRendering { WindowMover() } }
     }
 
     private var countLabel: String {
@@ -80,6 +82,7 @@ struct ShelfView: View {
 struct EmptyShelf: View {
     let targeted: Bool
     var onHide: () -> Void
+    @Environment(\.isRendering) private var isRendering
 
     var body: some View {
         VStack(spacing: T.s) {
@@ -91,6 +94,7 @@ struct EmptyShelf: View {
                 .foregroundStyle(targeted ? .primary : .secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { if !isRendering { WindowMover() } }
         .background(
             RoundedRectangle(cornerRadius: T.radius, style: .continuous)
                 .fill(targeted ? T.quietFill : Color.clear)
